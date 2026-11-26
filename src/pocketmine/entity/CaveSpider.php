@@ -37,4 +37,8 @@ class CaveSpider extends Monster{
 
 		parent::spawnTo($player);
 	}
+
+	public function canBeAffected(Effect $effect) : bool{
+		return $effect->getId() !== Effect::POISON and parent::canBeAffected($effect);
+	}
 }

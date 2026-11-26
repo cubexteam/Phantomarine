@@ -75,4 +75,8 @@ class PigZombie extends Monster{
 
 		return [];
 	}
+
+	public function isUndead() : bool{
+		return true;
+	}
 }

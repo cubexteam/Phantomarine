@@ -104,7 +104,8 @@ class Potion extends Item{
 		self::STRENGTH_TWO => [Effect::STRENGTH, (90 * 20), 1],
 
 		self::WEAKNESS => [Effect::WEAKNESS, (90 * 20), 0],
-		self::WEAKNESS_T => [Effect::WEAKNESS, (240 * 20), 0]
+		self::WEAKNESS_T => [Effect::WEAKNESS, (240 * 20), 0],
+		self::DECAY => [Effect::WITHER, (40 * 20), 1]
 	];
 	public function __construct($meta = 0, $count = 1){
 		parent::__construct(self::POTION, $meta, $count, self::getNameByMeta($meta));
@@ -114,13 +115,13 @@ class Potion extends Item{
 		if($effect !== null){
 			return $effect->getColor();
 		}
-		return [0, 0, 0];
+		return [56, 93, 198];
 	}
 	public function getMaxStackSize() : int{
 		return 1;
 	}
 	public function canBeConsumed() : bool{
-		return $this->meta > 0;
+		return $this->meta >= 0;
 	}
 	public function canBeConsumedBy(Entity $entity) : bool{
 		return $entity instanceof Human;
@@ -152,15 +153,23 @@ class Potion extends Item{
 			foreach($ev->getEffects() as $effect){
 				$human->addEffect($effect);
 			}
-			if($human instanceof Player){
-				if($human->getGamemode() === 1){
-					return;
+			if($human instanceof Player and !$human->isSurvival()){
+				return;
+			}
+			$bottle = Item::get(self::GLASS_BOTTLE, 0, 1);
+			if($this->getCount() <= 1){
+				$human->getInventory()->setItemInHand($bottle);
+			}else{
+				$stack = clone $this;
+				$stack->pop();
+				$human->getInventory()->setItemInHand($stack);
+				if($human->getInventory()->canAddItem($bottle)){
+					$human->getInventory()->addItem($bottle);
+				}else{
+					$human->getLevel()->dropItem($human, $bottle);
 				}
 			}
-			$human->getInventory()->setItemInHand(Item::get(self::GLASS_BOTTLE));
 		}
-
-
 	}
 	public static function getEffectId(int $meta) : int{
 		switch($meta){
@@ -201,6 +210,15 @@ class Potion extends Item{
 			case self::REGENERATION_T:
 			case self::REGENERATION_TWO:
 				return Effect::REGENERATION;
+			case self::STRENGTH:
+			case self::STRENGTH_T:
+			case self::STRENGTH_TWO:
+				return Effect::STRENGTH;
+			case self::WEAKNESS:
+			case self::WEAKNESS_T:
+				return Effect::WEAKNESS;
+			case self::DECAY:
+				return Effect::WITHER;
 			default:
 				return 0;
 		}
@@ -267,6 +285,8 @@ class Potion extends Item{
 			case self::WEAKNESS:
 			case self::WEAKNESS_T:
 				return "Potion of Weakness";
+			case self::DECAY:
+				return "Potion of Decay";
 			default:
 				return "Potion";
 		}

@@ -208,6 +208,7 @@ interface ItemIds extends BlockIds{
 	const POPPED_CHORUS_FRUIT = 433;
 	const DRAGONS_BREATH = 437;
 	const SPLASH_POTION = 438;
+	const LINGERING_POTION = 441;
 	const ELYTRA = 444;
 	const ELYTRA_WINGS = 444;
 	const SHULKER_SHELL = 445;

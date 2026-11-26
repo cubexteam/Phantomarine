@@ -90,4 +90,12 @@ class Wither extends Animal{
 
 		return $hasUpdate;
 	}
+
+	public function isUndead() : bool{
+		return true;
+	}
+
+	public function canBeAffected(Effect $effect) : bool{
+		return $effect->isInstantaneous();
+	}
 }

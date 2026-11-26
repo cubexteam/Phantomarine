@@ -219,6 +219,21 @@ abstract class Living extends Entity implements Damageable{
 			$this->getLevel()->dropItem($this, $item);
 		}
 	}
+	public function canBeAffected(Effect $effect) : bool{
+		if($this->isUndead() and ($effect->getId() === Effect::REGENERATION or $effect->getId() === Effect::POISON)){
+			return false;
+		}
+		return parent::canBeAffected($effect);
+	}
+
+	protected function applyGravity(){
+		if($this->hasEffect(Effect::LEVITATION)){
+			$this->motion->y += (0.05 * $this->getEffect(Effect::LEVITATION)->getEffectLevel() - $this->motion->y) * 0.2;
+		}else{
+			parent::applyGravity();
+		}
+	}
+
 	public function entityBaseTick($tickDiff = 1, $EnchantL = 0){
 		Timings::$timerLivingEntityBaseTick->startTiming();
 		$this->setDataFlag(self::DATA_FLAGS, self::DATA_FLAG_BREATHING, !$this->isInsideOfWater());
@@ -226,6 +241,9 @@ abstract class Living extends Entity implements Damageable{
 		$hasUpdate = parent::entityBaseTick($tickDiff);
 
 		if($this->isAlive()){
+			if($this->hasEffect(Effect::LEVITATION)){
+				$this->resetFallDistance();
+			}
 			if($this->isInsideOfSolid()){
 				$hasUpdate = true;
 				$ev = new EntityDamageEvent($this, EntityDamageEvent::CAUSE_SUFFOCATION, 1);

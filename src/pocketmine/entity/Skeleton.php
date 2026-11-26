@@ -58,4 +58,8 @@ class Skeleton extends Monster{
 
 		return $drops;
 	}
+
+	public function isUndead() : bool{
+		return true;
+	}
 }

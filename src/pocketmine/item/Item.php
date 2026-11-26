@@ -84,6 +84,7 @@ class Item implements ItemIds, JsonSerializable{
 			self::$list[self::BEETROOT_SOUP] = BeetrootSoup::class;
 			self::$list[self::BIRCH_DOOR] = BirchDoor::class;
 			self::$list[self::BLAZE_POWDER] = BlazePowder::class;
+			self::$list[self::BLAZE_ROD] = BlazeRod::class;
 			self::$list[self::BOAT] = Boat::class;
 			self::$list[self::BONE] = Bone::class;
 			self::$list[self::BOOK] = Book::class;
@@ -146,6 +147,7 @@ class Item implements ItemIds, JsonSerializable{
 			self::$list[self::FLINT] = Flint::class;
 			self::$list[self::FLINT_STEEL] = FlintSteel::class;
 			self::$list[self::FLOWER_POT] = FlowerPot::class;
+			self::$list[self::GHAST_TEAR] = GhastTear::class;
 
 			self::$list[self::GLASS_BOTTLE] = GlassBottle::class;
 			self::$list[self::GLISTERING_MELON] = GlisteringMelon::class;
@@ -187,6 +189,7 @@ class Item implements ItemIds, JsonSerializable{
 			self::$list[self::LEATHER_CAP] = LeatherCap::class;
 			self::$list[self::LEATHER_PANTS] = LeatherPants::class;
 			self::$list[self::LEATHER_TUNIC] = LeatherTunic::class;
+			self::$list[self::LINGERING_POTION] = LingeringPotion::class;
 
 			self::$list[self::MAGMA_CREAM] = MagmaCream::class;
 			self::$list[self::MELON] = Melon::class;
@@ -207,11 +210,13 @@ class Item implements ItemIds, JsonSerializable{
 			self::$list[self::POTION] = Potion::class;
 			self::$list[self::PRISMARINE_CRYSTALS] = PrismarineCrystals::class;
 			self::$list[self::PRISMARINE_SHARD] = PrismarineShard::class;
+			self::$list[self::PUFFER_FISH] = PufferFish::class;
 			self::$list[self::PUMPKIN_PIE] = PumpkinPie::class;
 			self::$list[self::PUMPKIN_SEEDS] = PumpkinSeeds::class;
 
 			self::$list[self::QUARTZ] = Quartz::class;
 
+			self::$list[self::RABBIT_FOOT] = RabbitFoot::class;
 			self::$list[self::RABBIT_STEW] = RabbitStew::class;
 			self::$list[self::RAW_BEEF] = RawBeef::class;
 			self::$list[self::RAW_CHICKEN] = RawChicken::class;

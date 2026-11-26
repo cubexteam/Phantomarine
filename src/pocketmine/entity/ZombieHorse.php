@@ -42,4 +42,8 @@ class ZombieHorse extends Animal{
 
 		parent::spawnTo($player);
 	}
+
+	public function isUndead() : bool{
+		return true;
+	}
 }

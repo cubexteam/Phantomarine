@@ -23,6 +23,8 @@ use pocketmine\Server;
 class BrewingStand extends Spawnable implements InventoryHolder, Container, Nameable{
 	const MAX_BREW_TIME = 400;
 	protected $inventory;
+	protected $lastIngredientId = 0;
+	protected $lastIngredientDamage = 0;
 
 	public static $ingredients = [
 		Item::NETHER_WART => 0,
@@ -37,27 +39,31 @@ class BrewingStand extends Spawnable implements InventoryHolder, Container, Name
 		Item::GHAST_TEAR => 0,
 		Item::BLAZE_POWDER => 0,
 		Item::GOLDEN_CARROT => 0,
-		Item::PUFFER_FISH,
+		Item::PUFFER_FISH => 0,
 		Item::RABBIT_FOOT => 0,
 
 		Item::GUNPOWDER => 0,
+		Item::DRAGONS_BREATH => 0,
 	];
 	public function __construct(Level $level, CompoundTag $nbt){
-		if(!isset($nbt->CookedTime) or !($nbt->CookedTime instanceof ShortTag)){
-			$nbt->CookedTime = new ShortTag("CookedTime", 0);
+		if(!isset($nbt->CookTime) or !($nbt->CookTime instanceof ShortTag)){
+			$nbt->CookTime = new ShortTag("CookTime", 0);
+		}
+		if(!isset($nbt->Items) or !($nbt->Items instanceof ListTag)){
+			$nbt->Items = new ListTag("Items", []);
+			$nbt->Items->setTagType(NBT::TAG_Compound);
 		}
 		parent::__construct($level, $nbt);
 		$this->inventory = new BrewingInventory($this);
-		if(!isset($this->namedtag->Items) or !($this->namedtag->Items instanceof ListTag)){
-			$this->namedtag->Items = new ListTag("Items", []);
-			$this->namedtag->Items->setTagType(NBT::TAG_Compound);
-		}
 		for($i = 0; $i < $this->getSize(); ++$i){
 			$this->inventory->setItem($i, $this->getItem($i), false);
 		}
-		/*if($this->namedtag["CookTime"] < self::MAX_BREW_TIME){
+		$ingredient = $this->inventory->getIngredient();
+		$this->lastIngredientId = $ingredient->getId();
+		$this->lastIngredientDamage = $ingredient->getDamage();
+		if($this->namedtag["CookTime"] > 0){
 			$this->scheduleUpdate();
-		}*/
+		}
 	}
 	public function getName() : string{
 		return $this->hasName() ? $this->namedtag->CustomName->getValue() : "Brewing Stand";
@@ -85,6 +91,7 @@ class BrewingStand extends Spawnable implements InventoryHolder, Container, Name
 	}
 
 	public function saveNBT(){
+		parent::saveNBT();
 		$this->namedtag->Items = new ListTag("Items", []);
 		$this->namedtag->Items->setTagType(NBT::TAG_Compound);
 		for($index = 0; $index < $this->getSize(); ++$index){
@@ -159,38 +166,37 @@ class BrewingStand extends Spawnable implements InventoryHolder, Container, Name
 		$ingredient = $this->inventory->getIngredient();
 		$canBrew = false;
 
-		for($i = 1; $i <= 3; $i++){
-			if($this->inventory->getItem($i)->getId() === Item::POTION or
-				$this->inventory->getItem($i)->getId() === Item::SPLASH_POTION
-			){
-				$canBrew = true;
-			}
-		}
-
-		if($ingredient->getId() !== Item::AIR and $ingredient->getCount() > 0){
-			if($canBrew){
-				if(!$this->checkIngredient($ingredient)){
-					$canBrew = false;
-				}
-			}
-
-			if($canBrew){
-				for($i = 1; $i <= 3; $i++){
-					$potion = $this->inventory->getItem($i);
+		if($ingredient->getId() !== Item::AIR and $ingredient->getCount() > 0 and $this->checkIngredient($ingredient)){
+			for($i = 1; $i <= 3; $i++){
+				$potion = $this->inventory->getItem($i);
+				if(
+					$potion->getId() === Item::POTION or
+					$potion->getId() === Item::SPLASH_POTION or
+					$potion->getId() === Item::LINGERING_POTION
+				){
 					$recipe = Server::getInstance()->getCraftingManager()->matchBrewingRecipe($ingredient, $potion);
 					if($recipe !== null){
 						$canBrew = true;
 						break;
 					}
-					$canBrew = false;
 				}
 			}
-		}else{
-			$canBrew = false;
 		}
 
 		if($canBrew){
-			$this->namedtag->CookTime = new ShortTag("CookTime", $this->namedtag["CookTime"] - 1);
+			$cookTime = (int) ($this->namedtag["CookTime"] ?? 0);
+			if(
+				$cookTime <= 0 or
+				$this->lastIngredientId !== $ingredient->getId() or
+				$this->lastIngredientDamage !== $ingredient->getDamage()
+			){
+				$cookTime = self::MAX_BREW_TIME;
+				$this->lastIngredientId = $ingredient->getId();
+				$this->lastIngredientDamage = $ingredient->getDamage();
+			}else{
+				--$cookTime;
+			}
+			$this->namedtag->CookTime = new ShortTag("CookTime", $cookTime);
 
 			foreach($this->getInventory()->getViewers() as $player){
 				$windowId = $player->getWindowId($this->getInventory());
@@ -198,29 +204,33 @@ class BrewingStand extends Spawnable implements InventoryHolder, Container, Name
 					$pk = new ContainerSetDataPacket();
 					$pk->windowid = $windowId;
 					$pk->property = 0;
-					$pk->value = $this->namedtag["CookTime"];
+					$pk->value = $cookTime;
 					$player->dataPacket($pk);
 				}
 			}
 
-			if($this->namedtag["CookTime"] <= 0){
-				$this->namedtag->CookTime = new ShortTag("CookTime", self::MAX_BREW_TIME);
+			if($cookTime <= 0){
+				$this->namedtag->CookTime = new ShortTag("CookTime", 0);
 				for($i = 1; $i <= 3; $i++){
 					$potion = $this->inventory->getItem($i);
 					$recipe = Server::getInstance()->getCraftingManager()->matchBrewingRecipe($ingredient, $potion);
-					if($recipe != null and $potion->getId() !== Item::AIR){
+					if($recipe !== null and $potion->getId() !== Item::AIR){
 						$this->inventory->setItem($i, $recipe->getResult());
 					}
 				}
 
 				$ingredient->pop();
-				if($ingredient->getCount() <= 0) $ingredient = Item::get(Item::AIR);
+				if($ingredient->getCount() <= 0){
+					$ingredient = Item::get(Item::AIR);
+				}
 				$this->inventory->setIngredient($ingredient);
 			}
 
 			$ret = true;
 		}else{
-			$this->namedtag->CookTime = new ShortTag("CookTime", self::MAX_BREW_TIME);
+			$this->namedtag->CookTime = new ShortTag("CookTime", 0);
+			$this->lastIngredientId = 0;
+			$this->lastIngredientDamage = 0;
 			foreach($this->getInventory()->getViewers() as $player){
 				$windowId = $player->getWindowId($this->getInventory());
 				if($windowId > 0){
@@ -244,7 +254,7 @@ class BrewingStand extends Spawnable implements InventoryHolder, Container, Name
 			new IntTag("x", (int) $this->x),
 			new IntTag("y", (int) $this->y),
 			new IntTag("z", (int) $this->z),
-			new ShortTag("CookTime", self::MAX_BREW_TIME),
+			new ShortTag("CookTime", (int) ($this->namedtag["CookTime"] ?? 0)),
 			$this->namedtag->Items,
 		]);
 

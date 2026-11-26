@@ -78,4 +78,8 @@ class Zombie extends Monster{
 
 		return $drops;
 	}
+
+	public function isUndead() : bool{
+		return true;
+	}
 }

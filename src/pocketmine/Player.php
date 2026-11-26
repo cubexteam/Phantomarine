@@ -2206,9 +2206,16 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 							}
 							break;
 						case Item::SPLASH_POTION:
+						case Item::LINGERING_POTION:
 							if($this->server->allowSplashPotion){
 								$f = 0.5;
+								$nbt->Motion = new ListTag("Motion", [
+									new DoubleTag("", -sin($this->yaw / 180 * M_PI) * cos($this->pitch / 180 * M_PI)),
+									new DoubleTag("", -sin(($this->pitch - 20) / 180 * M_PI)),
+									new DoubleTag("", cos($this->yaw / 180 * M_PI) * cos($this->pitch / 180 * M_PI))
+								]);
 								$nbt["PotionId"] = new ShortTag("PotionId", $item->getDamage());
+								$nbt["Lingering"] = new ByteTag("Lingering", $item->getId() === Item::LINGERING_POTION ? 1 : 0);
 								$entity = Entity::createEntity("ThrownPotion", $this->getLevel(), $nbt, $this);
 								$entity->setMotion($entity->getMotion()->multiply($f));
 								$this->server->getPluginManager()->callEvent($ev = new ProjectileLaunchEvent($entity));
@@ -2280,7 +2287,14 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 							}
 
 							if(!$this->isCreative()){
-								$breakTime = ceil($target->getBreakTime($this->inventory->getItemInHand()) * 20);
+								$breakSeconds = $target->getBreakTime($this->inventory->getItemInHand());
+								if($this->hasEffect(Effect::HASTE)){
+									$breakSeconds /= (1 + 0.2 * $this->getEffect(Effect::HASTE)->getEffectLevel());
+								}
+								if($this->hasEffect(Effect::MINING_FATIGUE)){
+									$breakSeconds /= (0.3 ** min(4, $this->getEffect(Effect::MINING_FATIGUE)->getEffectLevel()));
+								}
+								$breakTime = ceil($breakSeconds * 20);
 								if($breakTime > 0){
 									$this->level->broadcastLevelEvent($pos, LevelEventPacket::EVENT_BLOCK_START_BREAK, (int) (65535 / $breakTime));
 								}
@@ -2402,7 +2416,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 									}
 								}
 							}
-						}elseif($this->inventory->getItemInHand()->getId() === Item::BUCKET and $this->inventory->getItemInHand()->getDamage() === 1){
+						}elseif($this->inventory->getItemInHand()->getId() === Item::BUCKET and $this->inventory->getItemInHand()->getDamage() === 1 and ($this->server->getTick() - $this->startAction) >= 30){
 							$this->server->getPluginManager()->callEvent($ev = new PlayerItemConsumeEvent($this, $this->inventory->getItemInHand()));
 							if($this->hasItemCooldown($this->inventory->getItemInHand())){
 								$ev->setCancelled();
@@ -2412,21 +2426,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 								break;
 							}
 
-							$pk = new EntityEventPacket();
-							$pk->entityRuntimeId = $this->getId();
-							$pk->event = EntityEventPacket::USE_ITEM;
-							$this->dataPacket($pk);
-							$this->server->broadcastPacket($this->getViewers(), $pk);
-
-							if($this->isSurvival()){
-								$slot = $this->inventory->getItemInHand();
-								$this->resetItemCooldown($slot);
-								$slot->pop();
-								$this->inventory->setItemInHand($slot);
-								$this->inventory->addItem(Item::get(Item::BUCKET, 0, 1));
-							}
-
-							$this->removeAllEffects();
+							$this->inventory->getItemInHand()->onConsume($this);
+							$this->resetItemCooldown($this->inventory->getItemInHand());
 						}else{
 							$this->inventory->sendContents($this);
 						}

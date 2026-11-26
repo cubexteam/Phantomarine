@@ -11,14 +11,51 @@ use pocketmine\block\Air;
 use pocketmine\block\Block;
 use pocketmine\block\BlockFactory;
 use pocketmine\block\Liquid;
+use pocketmine\entity\Entity;
 use pocketmine\event\player\PlayerBucketEmptyEvent;
 use pocketmine\event\player\PlayerBucketFillEvent;
 use pocketmine\level\Level;
+use pocketmine\network\mcpe\protocol\EntityEventPacket;
 use pocketmine\Player;
 
 class Bucket extends Item{
 	public function __construct($meta = 0, $count = 1){
-		parent::__construct(self::BUCKET, $meta, $count, "Bucket");
+		parent::__construct(self::BUCKET, $meta, $count, $meta === 1 ? "Milk Bucket" : "Bucket");
+	}
+
+	public function canBeConsumed() : bool{
+		return $this->meta === 1;
+	}
+
+	public function canBeConsumedBy(Entity $entity) : bool{
+		return $this->canBeConsumed();
+	}
+
+	public function onConsume(Entity $human){
+		if($this->meta !== 1){
+			return;
+		}
+		$pk = new EntityEventPacket();
+		$pk->entityRuntimeId = $human->getId();
+		$pk->event = EntityEventPacket::USE_ITEM;
+		if($human instanceof Player){
+			$human->dataPacket($pk);
+		}
+		$human->getLevel()->getServer()->broadcastPacket($human->getViewers(), $pk);
+
+		$human->removeAllEffects();
+
+		if($human instanceof Player and $human->isSurvival()){
+			$stack = clone $this;
+			$stack->pop();
+			$emptyBucket = Item::get(Item::BUCKET, 0, 1);
+			if($stack->getCount() <= 0){
+				$human->getInventory()->setItemInHand($emptyBucket);
+			}else{
+				$human->getInventory()->setItemInHand($stack);
+				$human->getInventory()->addItem($emptyBucket);
+			}
+		}
 	}
 
 	public function getMaxStackSize() : int{

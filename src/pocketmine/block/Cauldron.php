@@ -21,6 +21,7 @@ use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\ListTag;
+use pocketmine\nbt\tag\ShortTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\Player;
 use pocketmine\Server;
@@ -51,6 +52,7 @@ class Cauldron extends Solid{
 			new IntTag("z", $block->z),
 			new IntTag("PotionId", 0xffff),
 			new ByteTag("SplashPotion", 0),
+			new ShortTag("PotionType", 0),
 			new ListTag("Items", [])
 		]);
 
@@ -181,42 +183,51 @@ class Cauldron extends Solid{
 				break;
 			case Item::POTION:
 			case Item::SPLASH_POTION:
-				if(!$this->isEmpty() and (($tile->getPotionId() !== $item->getDamage() and $item->getDamage() !== Potion::WATER_BOTTLE) or
-						($item->getId() === Item::POTION and $tile->getSplashPotion()) or
-						($item->getId() === Item::SPLASH_POTION and !$tile->getSplashPotion()) and $item->getDamage() !== 0 or
-						($item->getDamage() === Potion::WATER_BOTTLE and $tile->hasPotion()))
-				){
+			case Item::LINGERING_POTION:
+				$potionType = match($item->getId()){
+					Item::LINGERING_POTION => 2,
+					Item::SPLASH_POTION => 1,
+					default => 0,
+				};
+				$isWater = $item->getDamage() === Potion::WATER_BOTTLE;
+				if(!$this->isEmpty() and (
+					($isWater and $tile->hasPotion()) or
+					(!$isWater and !$tile->hasPotion()) or
+					(!$isWater and $tile->hasPotion() and ($tile->getPotionId() !== $item->getDamage() or $tile->getPotionType() !== $potionType))
+				)){
 					$this->meta = 0x00;
 					$this->getLevel()->setBlock($this, $this, true);
 					$tile->setPotionId(0xffff);
-					$tile->setSplashPotion(false);
+					$tile->setPotionType(0);
 					$tile->clearCustomColor();
 					if($player->isSurvival()){
 						$player->getInventory()->setItemInHand(Item::get(Item::GLASS_BOTTLE));
 					}
 					$this->getLevel()->addSound(new ExplodeSound($this->add(0.5, 0, 0.5)));
-				}elseif($item->getDamage() === Potion::WATER_BOTTLE){
-					$this->meta += 2;
-					if($this->meta > 0x06) $this->meta = 0x06;
-					$this->getLevel()->setBlock($this, $this, true);
-					if($player->isSurvival()){
-						$player->getInventory()->setItemInHand(Item::get(Item::GLASS_BOTTLE));
+				}elseif($isWater){
+					if(!$this->isFull()){
+						$this->meta += 2;
+						if($this->meta > 0x06) $this->meta = 0x06;
+						$this->getLevel()->setBlock($this, $this, true);
+						if($player->isSurvival()){
+							$player->getInventory()->setItemInHand(Item::get(Item::GLASS_BOTTLE));
+						}
+						$tile->setPotionId(0xffff);
+						$tile->setPotionType(0);
+						$tile->clearCustomColor();
+						$this->getLevel()->addSound(new SplashSound($this->add(0.5, 1, 0.5)));
 					}
-					$tile->setPotionId(0xffff);
-					$tile->setSplashPotion(false);
-					$tile->clearCustomColor();
-					$this->getLevel()->addSound(new SplashSound($this->add(0.5, 1, 0.5)));
 				}elseif(!$this->isFull()){
 					$this->meta += 2;
 					if($this->meta > 0x06) $this->meta = 0x06;
 					$tile->setPotionId($item->getDamage());
-					$tile->setSplashPotion($item->getId() === Item::SPLASH_POTION);
+					$tile->setPotionType($potionType);
 					$tile->clearCustomColor();
 					$this->getLevel()->setBlock($this, $this, true);
 					if($player->isSurvival()){
 						$player->getInventory()->setItemInHand(Item::get(Item::GLASS_BOTTLE));
 					}
-					$color = Potion::getColor($item->getDamage());
+					$this->getLevel()->addSound(new SplashSound($this->add(0.5, 1, 0.5)));
 				}
 				break;
 			case Item::GLASS_BOTTLE:
@@ -229,19 +240,19 @@ class Cauldron extends Solid{
 				}
 				if($tile->hasPotion()){
 					$this->meta -= 2;
-					if($tile->getSplashPotion() === true){
-						$result = Item::get(Item::SPLASH_POTION, $tile->getPotionId());
-					}else{
-						$result = Item::get(Item::POTION, $tile->getPotionId());
-					}
+					$result = match($tile->getPotionType()){
+						2 => Item::get(Item::LINGERING_POTION, $tile->getPotionId()),
+						1 => Item::get(Item::SPLASH_POTION, $tile->getPotionId()),
+						default => Item::get(Item::POTION, $tile->getPotionId()),
+					};
 					if($this->isEmpty()){
 						$tile->setPotionId(0xffff);
-						$tile->setSplashPotion(false);
+						$tile->setPotionType(0);
 						$tile->clearCustomColor();
 					}
 					$this->getLevel()->setBlock($this, $this, true);
 					$this->addItem($item, $player, $result);
-					$color = Potion::getColor($result->getDamage());
+					$this->getLevel()->addSound(new GraySplashSound($this->add(0.5, 1, 0.5)));
 				}else{
 					$this->meta -= 2;
 					$this->getLevel()->setBlock($this, $this, true);
@@ -256,18 +267,15 @@ class Cauldron extends Solid{
 				if($item->getDamage() !== 0 or $this->meta < 2){
 					break;
 				}
-				if($tile->hasPotion()){
+				if($tile->hasPotion() and $tile->getPotionId() >= 5){
 					$this->meta -= 2;
-					$result = Item::get(Item::ARROW, $tile->getPotionId(), 1);
+					$result = Item::get(Item::ARROW, $tile->getPotionId() + 1, 1);
 					if($this->isEmpty()){
 						$tile->setPotionId(0xffff);
-						$tile->setSplashPotion(false);
+						$tile->setPotionType(0);
 						$tile->clearCustomColor();
 					}
 					$this->getLevel()->setBlock($this, $this, true);
-					/*$item->setCount($item->getCount() - 1);
-					$player->getInventory()->setItemInHand($item);
-					$player->getInventory()->addItem($result);*/
 					$this->addItem($item, $player, $result);
 				}
 				break;
@@ -279,6 +287,7 @@ class Cauldron extends Solid{
 			$player->getInventory()->setItemInHand($result);
 		}else{
 			$item->pop();
+			$player->getInventory()->setItemInHand($item);
 			if($player->getInventory()->canAddItem($result) === true){
 				$player->getInventory()->addItem($result);
 			}else{

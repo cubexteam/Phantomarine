@@ -100,6 +100,8 @@ class Effect{
 	protected $defaultDuration = 300 * 20;
 
 	protected $hasBubbles = true;
+
+	protected $potency = 1.0;
 	public function __construct($id, $name, $r, $g, $b, $isBad = false, int $defaultDuration = 300 * 20, bool $hasBubbles = true){
 		$this->id = $id;
 		$this->name = $name;
@@ -162,6 +164,16 @@ class Effect{
 	public function isBad(){
 		return $this->bad;
 	}
+	public function getPotency() : float{
+		return $this->potency;
+	}
+	public function setPotency(float $potency){
+		$this->potency = max(0.0, $potency);
+		return $this;
+	}
+	public function isInstantaneous() : bool{
+		return $this->id === self::INSTANT_HEALTH or $this->id === self::INSTANT_DAMAGE;
+	}
 	public function canTick(){
 		if($this->amplifier < 0) $this->amplifier = 0;
 		switch($this->id){
@@ -171,19 +183,16 @@ class Effect{
 				}
 				return true;
 			case Effect::WITHER:
-				if(($interval = (50 >> $this->amplifier)) > 0){
-					return ($this->duration % $interval) === 0;
-				}
-				return true;
-			case Effect::REGENERATION:
 				if(($interval = (40 >> $this->amplifier)) > 0){
 					return ($this->duration % $interval) === 0;
 				}
 				return true;
-			case Effect::HUNGER:
+			case Effect::REGENERATION:
+				if(($interval = (50 >> $this->amplifier)) > 0){
+					return ($this->duration % $interval) === 0;
+				}
 				return true;
-			case Effect::HEALING:
-			case Effect::HARMING:
+			case Effect::HUNGER:
 				return true;
 			case Effect::SATURATION:
 				if(($interval = (20 >> $this->amplifier)) > 0){
@@ -200,7 +209,8 @@ class Effect{
 		switch($this->id){
 			case Effect::POISON:
 				if($entity->getHealth() > 1){
-					$ev = new EntityDamageEvent($entity, EntityDamageEvent::CAUSE_MAGIC, 1);
+					$damage = min(1.0, $entity->getHealth() - 1);
+					$ev = new EntityDamageEvent($entity, EntityDamageEvent::CAUSE_MAGIC, $damage);
 					$entity->attack($ev);
 				}
 				break;
@@ -222,33 +232,25 @@ class Effect{
 				}
 				break;
 			case Effect::INSTANT_HEALTH:
-				if($entity->getHealth() < $entity->getMaxHealth()){
-					$amount = 2 * (2 ** ($this->getEffectLevel() % 32));
-					$entity->heal(new EntityRegainHealthEvent($entity, $amount, EntityRegainHealthEvent::CAUSE_MAGIC));
+				$amount = (int) floor((4 << min(30, $this->amplifier)) * $this->potency + 0.5);
+				if($amount > 0){
+					if($entity->isUndead()){
+						$entity->attack(new EntityDamageEvent($entity, EntityDamageEvent::CAUSE_MAGIC, $amount));
+					}elseif($entity->getHealth() < $entity->getMaxHealth()){
+						$entity->heal(new EntityRegainHealthEvent($entity, $amount, EntityRegainHealthEvent::CAUSE_MAGIC));
+					}
 				}
 				break;
 			case Effect::INSTANT_DAMAGE:
-				$amount = 2 * (2 ** ($this->getEffectLevel() % 32));
-				$entity->attack(new EntityDamageEvent($entity, EntityDamageEvent::CAUSE_MAGIC, $amount));
-				break;
-			case Effect::HEALING:
-				$level = $this->getEffectLevel();
-				if(($entity->getHealth() + 4 * $level) <= $entity->getMaxHealth()){
-					$ev = new EntityRegainHealthEvent($entity, 4 * $level, EntityRegainHealthEvent::CAUSE_MAGIC);
-					$entity->heal($ev);
-				}else{
-					$ev = new EntityRegainHealthEvent($entity, $entity->getMaxHealth() - $entity->getHealth(), EntityRegainHealthEvent::CAUSE_MAGIC);
-					$entity->heal($ev);
-				}
-				break;
-			case Effect::HARMING:
-				$level = $this->getEffectLevel();
-				if(($entity->getHealth() - 6 * $level) >= 0){
-					$ev = new EntityDamageEvent($entity, EntityDamageEvent::CAUSE_MAGIC, 6 * $level);
-					$entity->attack($ev);
-				}else{
-					$ev = new EntityDamageEvent($entity, EntityDamageEvent::CAUSE_MAGIC, $entity->getHealth());
-					$entity->attack($ev);
+				$amount = (int) floor((6 << min(30, $this->amplifier)) * $this->potency + 0.5);
+				if($amount > 0){
+					if($entity->isUndead()){
+						if($entity->getHealth() < $entity->getMaxHealth()){
+							$entity->heal(new EntityRegainHealthEvent($entity, $amount, EntityRegainHealthEvent::CAUSE_MAGIC));
+						}
+					}else{
+						$entity->attack(new EntityDamageEvent($entity, EntityDamageEvent::CAUSE_MAGIC, $amount));
+					}
 				}
 				break;
 			case Effect::SATURATION:
@@ -286,7 +288,9 @@ class Effect{
 			}
 
 			$entity->dataPacket($pk);
+		}
 
+		if($entity instanceof Living){
 			switch($this->id){
 				case Effect::INVISIBILITY:
 					$entity->setDataFlag(Entity::DATA_FLAGS, Entity::DATA_FLAG_INVISIBLE, true);
@@ -294,34 +298,41 @@ class Effect{
 					break;
 				case Effect::SPEED:
 					$attr = $entity->getAttributeMap()->getAttribute(Attribute::MOVEMENT_SPEED);
-					if($ev->willModify() and $oldEffect !== null){
-						$speed = $attr->getValue() / (1 + 0.2 * $oldEffect->getEffectLevel());
-					}else{
-						$speed = $attr->getValue();
+					if($attr !== null){
+						if($ev->willModify() and $oldEffect !== null){
+							$speed = $attr->getValue() / (1 + 0.2 * $oldEffect->getEffectLevel());
+						}else{
+							$speed = $attr->getValue();
+						}
+						$speed *= (1 + 0.2 * $this->getEffectLevel());
+						$attr->setValue($speed);
 					}
-					$speed *= (1 + 0.2 * $this->getEffectLevel());
-					$attr->setValue($speed);
 					break;
 				case Effect::SLOWNESS:
 					$attr = $entity->getAttributeMap()->getAttribute(Attribute::MOVEMENT_SPEED);
-					if($ev->willModify() and $oldEffect !== null){
-						$speed = $attr->getValue() / (1 - 0.15 * $oldEffect->getEffectLevel());
-					}else{
-						$speed = $attr->getValue();
+					if($attr !== null){
+						if($ev->willModify() and $oldEffect !== null){
+							$oldFactor = 1 - 0.15 * $oldEffect->getEffectLevel();
+							$speed = $oldFactor > 0 ? ($attr->getValue() / $oldFactor) : $attr->getDefaultValue();
+						}else{
+							$speed = $attr->getValue();
+						}
+						$speed *= max(0.0, 1 - 0.15 * $this->getEffectLevel());
+						$attr->setValue($speed, true);
 					}
-					$speed *= (1 - 0.15 * $this->getEffectLevel());
-					$attr->setValue($speed, true);
 					break;
 				case Effect::HEALTH_BOOST:
 					$attr = $entity->getAttributeMap()->getAttribute(Attribute::HEALTH);
-					if($ev->willModify() and $oldEffect !== null){
-						$max = $attr->getMaxValue() - (4 * $oldEffect->getEffectLevel());
-					}else{
-						$max = $attr->getMaxValue();
-					}
+					if($attr !== null){
+						if($ev->willModify() and $oldEffect !== null){
+							$max = $attr->getMaxValue() - (4 * $oldEffect->getEffectLevel());
+						}else{
+							$max = $attr->getMaxValue();
+						}
 
-					$max += (4 * $this->getEffectLevel());
-					$attr->setMaxValue($max);
+						$max += (4 * $this->getEffectLevel());
+						$attr->setMaxValue($max);
+					}
 					break;
 				case Effect::ABSORPTION:
 					$new = (4 * $this->getEffectLevel());
@@ -344,7 +355,9 @@ class Effect{
 			$pk->effectId = $this->getId();
 
 			$entity->dataPacket($pk);
+		}
 
+		if($entity instanceof Living){
 			switch($this->id){
 				case Effect::INVISIBILITY:
 					$entity->setDataFlag(Entity::DATA_FLAGS, Entity::DATA_FLAG_INVISIBLE, false);
@@ -352,15 +365,22 @@ class Effect{
 					break;
 				case Effect::SPEED:
 					$attr = $entity->getAttributeMap()->getAttribute(Attribute::MOVEMENT_SPEED);
-					$attr->setValue($attr->getValue() / (1 + 0.2 * $this->getEffectLevel()));
+					if($attr !== null){
+						$attr->setValue($attr->getValue() / (1 + 0.2 * $this->getEffectLevel()));
+					}
 					break;
 				case Effect::SLOWNESS:
 					$attr = $entity->getAttributeMap()->getAttribute(Attribute::MOVEMENT_SPEED);
-					$attr->setValue($attr->getValue() / (1 - 0.15 * $this->getEffectLevel()));
+					if($attr !== null){
+						$factor = 1 - 0.15 * $this->getEffectLevel();
+						$attr->setValue($factor > 0 ? ($attr->getValue() / $factor) : $attr->getDefaultValue());
+					}
 					break;
 				case Effect::HEALTH_BOOST:
 					$attr = $entity->getAttributeMap()->getAttribute(Attribute::HEALTH);
-					$attr->setMaxValue($attr->getMaxValue() - 4 * $this->getEffectLevel());
+					if($attr !== null){
+						$attr->setMaxValue($attr->getMaxValue() - 4 * $this->getEffectLevel());
+					}
 					break;
 				case Effect::ABSORPTION:
 					$entity->setAbsorption(0);

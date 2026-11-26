@@ -17,6 +17,7 @@ use pocketmine\level\Level;
 use pocketmine\level\particle\SmokeParticle;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\NBT;
+use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\DoubleTag;
 use pocketmine\nbt\tag\FloatTag;
@@ -182,7 +183,9 @@ class Dispenser extends Spawnable implements InventoryHolder, Container, Nameabl
 					$entity = Entity::createEntity("Egg", $this->getLevel(), $nbt);
 					break;
 				case Item::SPLASH_POTION:
+				case Item::LINGERING_POTION:
 					$nbt->PotionId = new ShortTag("PotionId", $item->getDamage());
+					$nbt->Lingering = new ByteTag("Lingering", $needItem->getId() === Item::LINGERING_POTION ? 1 : 0);
 					$entity = Entity::createEntity("ThrownPotion", $this->getLevel(), $nbt);
 					break;
 				case Item::ENCHANTING_BOTTLE:

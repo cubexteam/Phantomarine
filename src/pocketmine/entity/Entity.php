@@ -17,6 +17,7 @@ use pocketmine\block\Water;
 use pocketmine\entity\Item as DroppedItem;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\EntityDespawnEvent;
+use pocketmine\event\entity\EntityEffectAddEvent;
 use pocketmine\event\entity\EntityLevelChangeEvent;
 use pocketmine\event\entity\EntityMotionEvent;
 use pocketmine\event\entity\EntityRegainHealthEvent;
@@ -213,6 +214,7 @@ abstract class Entity extends Location implements Metadatable{
 	private static $shortNames = [];
 	public static function init(){
 		Entity::registerEntity(Arrow::class);
+		Entity::registerEntity(AreaEffectCloud::class);
 		Entity::registerEntity(Bat::class);
 		Entity::registerEntity(Blaze::class);
 		Entity::registerEntity(Boat::class);
@@ -641,7 +643,28 @@ abstract class Entity extends Location implements Metadatable{
 	public function hasEffect($effectId){
 		return isset($this->effects[$effectId]);
 	}
+	public function isUndead() : bool{
+		return false;
+	}
+
+	public function canBeAffected(Effect $effect) : bool{
+		return true;
+	}
+
 	public function addEffect(Effect $effect){
+		if(!$this->canBeAffected($effect)){
+			return false;
+		}
+
+		if($effect->isInstantaneous()){
+			$this->server->getPluginManager()->callEvent($ev = new EntityEffectAddEvent($this, $effect, false, null));
+			if($ev->isCancelled()){
+				return false;
+			}
+			$effect->applyEffect($this);
+			return true;
+		}
+
 		if(isset($this->effects[$effect->getId()])){
 			$oldEffect = $this->effects[$effect->getId()];
 			if(
