@@ -56,7 +56,7 @@ class InventoryType{
 			static::DROPPER => new InventoryType(9, "Dropper", WindowTypes::DROPPER),
 			static::HOPPER => new InventoryType(5, "Hopper", WindowTypes::HOPPER),
 			static::ENDER_CHEST => new InventoryType(27, "Ender Chest", WindowTypes::CONTAINER),
-			static::BEACON => new InventoryType(0, "Beacon", WindowTypes::BEACON),
+			static::BEACON => new InventoryType(1, "Beacon", WindowTypes::BEACON),
 			static::SHULKER_BOX => new InventoryType(27, "ShulkerBox", WindowTypes::CONTAINER),
 
 			static::PLAYER_FLOATING => new InventoryType(36, "Floating", null)

@@ -42,20 +42,23 @@ class Beacon extends Transparent{
 			new ByteTag("isMovable", false),
 			new IntTag("primary", 0),
 			new IntTag("secondary", 0),
-			new IntTag("x", $block->x),
-			new IntTag("y", $block->y),
-			new IntTag("z", $block->z)
+			new IntTag("x", $this->x),
+			new IntTag("y", $this->y),
+			new IntTag("z", $this->z)
 		]);
+		if($item->hasCustomName()){
+			$nbt->CustomName = new StringTag("CustomName", $item->getCustomName());
+		}
+		if($item->hasCustomBlockData()){
+			foreach($item->getCustomBlockData() as $key => $v){
+				$nbt->{$key} = $v;
+			}
+		}
 		Tile::createTile(Tile::BEACON, $this->getLevel(), $nbt);
 		return true;
 	}
 	public function onActivate(Item $item, Player $player = null){
 		if($player instanceof Player){
-			$top = $this->getSide(Vector3::SIDE_UP);
-			if($top->isTransparent() !== true){
-				return true;
-			}
-
 			$t = $this->getLevel()->getTile($this);
 			$beacon = null;
 			if($t instanceof TileBeacon){
@@ -70,13 +73,15 @@ class Beacon extends Transparent{
 					new IntTag("y", $this->y),
 					new IntTag("z", $this->z)
 				]);
-				Tile::createTile(Tile::BEACON, $this->getLevel(), $nbt);
+				$beacon = Tile::createTile(Tile::BEACON, $this->getLevel(), $nbt);
 			}
 
 			if($player->isCreative() and $player->getServer()->limitedCreative){
 				return true;
 			}
-			$player->addWindow($beacon->getInventory());
+			if($beacon instanceof TileBeacon){
+				$player->addWindow($beacon->getInventory());
+			}
 		}
 
 		return true;

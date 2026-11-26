@@ -295,7 +295,7 @@ class Effect{
 				case Effect::SPEED:
 					$attr = $entity->getAttributeMap()->getAttribute(Attribute::MOVEMENT_SPEED);
 					if($ev->willModify() and $oldEffect !== null){
-						$speed = $attr->getValue() / (1 + 0.2 * $oldEffect->getAmplifier());
+						$speed = $attr->getValue() / (1 + 0.2 * $oldEffect->getEffectLevel());
 					}else{
 						$speed = $attr->getValue();
 					}
@@ -305,7 +305,7 @@ class Effect{
 				case Effect::SLOWNESS:
 					$attr = $entity->getAttributeMap()->getAttribute(Attribute::MOVEMENT_SPEED);
 					if($ev->willModify() and $oldEffect !== null){
-						$speed = $attr->getValue() / (1 - 0.15 * $oldEffect->getAmplifier());
+						$speed = $attr->getValue() / (1 - 0.15 * $oldEffect->getEffectLevel());
 					}else{
 						$speed = $attr->getValue();
 					}
